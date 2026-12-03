@@ -20,7 +20,6 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import os
 import re
 import time
 from datetime import datetime, timezone
@@ -28,7 +27,8 @@ from pathlib import Path
 
 import pandas as pd
 import requests
-from dotenv import load_dotenv
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
@@ -48,6 +48,29 @@ KAGGLE_PATH = RAW_DIR / "netflix_titles.csv"
 
 class ExtractError(RuntimeError):
     """Raised when the API cannot be used and the caller should fall back."""
+
+
+class Settings(BaseSettings):
+    """Configuration read by pydantic-settings from environment variables or .env.
+
+    The key never appears in the code or the repo: .env is listed in .gitignore,
+    and SecretStr hides the value if the settings object is ever printed or logged.
+    Field names match the variables case-insensitively (tmdb_api_key <- TMDB_API_KEY).
+    """
+    model_config = SettingsConfigDict(env_file=PROJECT_ROOT / ".env",
+                                      env_file_encoding="utf-8", extra="ignore")
+
+    tmdb_api_key: SecretStr | None = None
+    tmdb_read_token: SecretStr | None = None
+    tmdb_region: str = "US"
+
+
+def get_settings() -> Settings:
+    return Settings()
+
+
+def _secret(value: SecretStr | None) -> str | None:
+    return value.get_secret_value() if value else None
 
 
 # --------------------------------------------------------------------------- #
@@ -185,8 +208,9 @@ def tmdb_to_row(item: dict, genres: dict[int, str], extracted_at: str,
 
 def extract_tmdb(region: str = "US", max_pages: int = 25, with_details: bool = False,
                  client: TMDBClient | None = None) -> tuple[pd.DataFrame, list[dict]]:
-    load_dotenv(PROJECT_ROOT / ".env")
-    client = client or TMDBClient(os.getenv("TMDB_API_KEY"), os.getenv("TMDB_READ_TOKEN"))
+    if client is None:
+        settings = get_settings()
+        client = TMDBClient(_secret(settings.tmdb_api_key), _secret(settings.tmdb_read_token))
     extracted_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
     raw: list[dict] = []
@@ -334,7 +358,7 @@ def extract(source: str = "auto", region: str = "US", max_pages: int = 25,
 def main() -> None:
     p = argparse.ArgumentParser(description="Extract Netflix titles (TMDB or Kaggle).")
     p.add_argument("--source", choices=["auto", "tmdb", "kaggle"], default="auto")
-    p.add_argument("--region", default=os.getenv("TMDB_REGION", "US"),
+    p.add_argument("--region", default=get_settings().tmdb_region,
                    help="ISO 3166-1 country code, e.g. US or PK")
     p.add_argument("--max-pages", type=int, default=25, help="pages per media type (20 titles each)")
     p.add_argument("--details", action="store_true", help="fetch runtime + countries per title")

@@ -42,7 +42,7 @@ cd netflix-content-intelligence
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env               # then paste your TMDB key into .env
+cp .env.example .env               # then paste your TMDB key into .env (read by pydantic-settings)
 ```
 
 Get a free TMDB key at https://www.themoviedb.org/settings/api.
@@ -57,6 +57,8 @@ python -m src.run_pipeline --source tmdb --max-pages 50   # fresh TMDB extract +
 ```
 
 The committed database is `data/netflix_analysis.db` (1,809 titles from the 2,000-title TMDB extract after removing 191 duplicates).
+
+**Validation demo:** the real TMDB data passes validation (0 rejected), so `python -m src.demo_validation` breaks four real rows on purpose and shows each rejection with the constraint it broke (output in `data/processed/demo/`).
 
 ## Running the app locally
 

@@ -157,3 +157,14 @@ def test_failed_detail_lookup_is_skipped_not_fatal():
     assert pd.isna(m102["runtime"])                       # only that title lacks details
     m101 = df[(df["id"] == 101) & (df["media_type"] == "movie")].iloc[0]
     assert m101["runtime"] == 118
+
+
+def test_settings_read_key_from_env_file(tmp_path, monkeypatch):
+    for var in ("TMDB_API_KEY", "TMDB_READ_TOKEN", "TMDB_REGION"):
+        monkeypatch.delenv(var, raising=False)
+    env = tmp_path / ".env"
+    env.write_text("TMDB_API_KEY=abc123\nTMDB_REGION=PK\n", encoding="utf-8")
+    s = ex.Settings(_env_file=env)
+    assert s.tmdb_api_key.get_secret_value() == "abc123"
+    assert "abc123" not in repr(s)          # SecretStr hides the key when printed
+    assert s.tmdb_region == "PK" and s.tmdb_read_token is None
